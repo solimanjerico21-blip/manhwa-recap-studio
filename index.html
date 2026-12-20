@@ -1,0 +1,350 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17172a">
+<title>Manhwa Recap Studio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10111b;color:#f7f7fb;
+font-family:Arial,sans-serif}
+header{padding:20px;background:#1b1b30;
+border-bottom:1px solid #393951}
+h1{font-size:23px;margin:0 0 6px}
+small{color:#aaa}
+main{max-width:850px;margin:auto;padding:16px}
+.card{background:#1b1b2c;padding:17px;
+border:1px solid #35354b;border-radius:14px;
+margin-bottom:16px}
+h2{font-size:17px;margin:0 0 14px}
+button,.upload{background:#8064e8;color:white;
+border:0;padding:12px 15px;border-radius:9px;
+font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
+input,textarea,select{width:100%;margin-top:9px;
+padding:12px;border-radius:8px;
+border:1px solid #45455e;background:#111321;
+color:white}
+textarea{min-height:130px;resize:vertical}
+.upload{display:block;text-align:center}
+.upload input{display:none}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);
+gap:10px;margin-top:14px}
+.item{background:#111321;border-radius:10px;
+padding:8px;min-width:0}
+.item img{width:100%;height:150px;
+object-fit:contain;background:#090a10}
+.item p{font-size:12px;overflow-wrap:anywhere}
+.actions{display:flex;gap:5px}
+.actions button{flex:1;padding:8px 4px;font-size:12px}
+.secondary{background:#44445c}
+.danger{background:#a43f53}
+progress{width:100%;height:12px}
+#status{color:#c5b7ff;font-size:13px;
+white-space:pre-wrap}
+footer{color:#999;text-align:center;padding:20px;
+font-size:12px}
+</style>
+</head>
+<body>
+<header>
+<h1>🎬 Manhwa Recap Studio</h1>
+<small>Filipino AI Storytelling Video Maker</small>
+</header>
+
+<main>
+<section class="card">
+<h2>1. Upload Manhwa Images</h2>
+<label class="upload">
+📁 Select multiple images
+<input id="images" type="file"
+accept="image/*" multiple>
+</label>
+<div id="imageCount">No images uploaded yet.</div>
+<div id="gallery" class="grid"></div>
+</section>
+
+<section class="card">
+<h2>2. Storytelling Script</h2>
+<textarea id="script"
+placeholder="I-paste dito ang Filipino manhwa narration mo..."></textarea>
+<button id="copyPrompt" class="secondary">
+Copy storytelling prompt
+</button>
+</section>
+
+<section class="card">
+<h2>3. Narrator Audio</h2>
+<p><small>Upload ang MP3 o audio narration na ginawa gamit ang AI voice generator.</small></p>
+<input id="audio" type="file"
+accept="audio/*">
+<audio id="player" controls style="width:100%;margin-top:12px;display:none"></audio>
+</section>
+
+<section class="card">
+<h2>4. Video Settings</h2>
+<label>Video quality</label>
+<select id="quality">
+<option value="1280x720">720p HD (1280 × 720)</option>
+</select>
+<label>Seconds per image (kung walang audio)</label>
+<input id="seconds" type="number" value="5" min="1" max="60">
+<label>Image transition</label>
+<select id="transition">
+<option value="fade">Fade</option>
+<option value="cut">Cut</option>
+</select>
+</section>
+
+<section class="card">
+<h2>5. Generate Video</h2>
+<p><small>Ang video ay ire-render sa browser. Panatilihing bukas ang page habang nagre-render.</small></p>
+<button id="generate" style="width:100%">
+🎥 GENERATE 720p VIDEO
+</button>
+<div style="margin-top:15px">
+<progress id="progress" value="0" max="100"></progress>
+<p id="status">Ready.</p>
+</div>
+<a id="download" style="display:none;color:#c5b7ff"
+download="manhwa-recap.webm">⬇ Download your video</a>
+</section>
+</main>
+
+<footer>
+Manhwa Recap Studio · Version 1.0
+</footer>
+
+<canvas id="canvas" width="1280" height="720"
+style="display:none"></canvas>
+
+<script>
+const $=id=>document.getElementById(id);
+let files=[];
+let audioURL=null;
+
+$("images").addEventListener("change",e=>{
+ const selected=[...e.target.files];
+ files.push(...selected);
+ renderGallery();
+ e.target.value="";
+});
+
+function renderGallery(){
+ $("gallery").innerHTML="";
+ $("imageCount").textContent=
+ files.length+" image(s) uploaded.";
+ files.forEach((file,i)=>{
+  const url=URL.createObjectURL(file);
+  const item=document.createElement("div");
+  item.className="item";
+  item.innerHTML=`
+   <img src="${url}">
+   <p>${i+1}. ${escapeHTML(file.name)}</p>
+   <div class="actions">
+    <button class="secondary" data-up="${i}">↑</button>
+    <button class="secondary" data-down="${i}">↓</button>
+    <button class="danger" data-remove="${i}">×</button>
+   </div>`;
+  $("gallery").appendChild(item);
+  item.querySelector("[data-up]").onclick=()=>{
+   if(i>0){[files[i-1],files[i]]=[files[i],files[i-1]];renderGallery()}
+  };
+  item.querySelector("[data-down]").onclick=()=>{
+   if(i<files.length-1){[files[i+1],files[i]]=[files[i],files[i+1]];renderGallery()}
+  };
+  item.querySelector("[data-remove]").onclick=()=>{
+   files.splice(i,1);renderGallery()
+  };
+ });
+}
+
+function escapeHTML(s){
+ return s.replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",
+ '"':"&quot;","'":"&#39;"
+ })[c]);
+}
+
+$("audio").addEventListener("change",e=>{
+ const file=e.target.files[0];
+ if(!file)return;
+ if(audioURL)URL.revokeObjectURL(audioURL);
+ audioURL=URL.createObjectURL(file);
+ $("player").src=audioURL;
+ $("player").style.display="block";
+});
+
+$("copyPrompt").onclick=async()=>{
+ const prompt=`Write a professional Filipino YouTube Manhwa Recap.
+Use natural conversational Tagalog and an engaging male narrator style.
+Follow the actual source story. Do not invent events.
+Create continuous narration with suspense and smooth transitions.
+Target duration: 40-60 minutes only if source material supports it.
+Script:
+${$("script").value}`;
+ try{
+ await navigator.clipboard.writeText(prompt);
+ alert("Prompt copied!");
+ }catch(e){alert("Please copy the script manually.")}
+};
+
+function wait(ms){return new Promise(r=>setTimeout(r,ms))}
+
+function loadImage(file){
+ return new Promise((resolve,reject)=>{
+  const img=new Image();
+  const url=URL.createObjectURL(file);
+  img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};
+  img.onerror=reject;
+  img.src=url;
+ });
+}
+
+function drawImage(ctx,img,alpha=1){
+ const W=1280,H=720;
+ const scale=Math.min(W/img.width,H/img.height);
+ const w=img.width*scale,h=img.height*scale;
+ ctx.globalAlpha=alpha;
+ ctx.fillStyle="#080810";
+ ctx.fillRect(0,0,W,H);
+ ctx.drawImage(img,(W-w)/2,(H-h)/2,w,h);
+ ctx.globalAlpha=1;
+}
+
+$("generate").onclick=async()=>{
+ if(!files.length){
+  alert("Upload muna ng manhwa images.");return;
+ }
+ const button=$("generate");
+ button.disabled=true;
+ $("download").style.display="none";
+ $("progress").value=0;
+ const status=$("status");
+
+ let stream=null;
+ let audioContext=null;
+ let audioElement=$("player");
+
+ try{
+  const canvas=$("canvas");
+  const ctx=canvas.getContext("2d");
+  const images=[];
+  status.textContent="Loading images...";
+
+  for(let i=0;i<files.length;i++){
+   images.push(await loadImage(files[i]));
+   $("progress").value=(i/files.length)*10;
+  }
+
+  const fps=30;
+  const canvasStream=canvas.captureStream(fps);
+  const tracks=[...canvasStream.getVideoTracks()];
+
+  if(audioURL){
+   audioContext=new AudioContext();
+   const source=audioContext.createMediaElementSource(audioElement);
+   const destination=audioContext.createMediaStreamDestination();
+   source.connect(destination);
+   destination.stream.getAudioTracks().forEach(t=>tracks.push(t));
+  }
+
+  stream=new MediaStream(tracks);
+  const mime=[
+   "video/webm;codecs=vp9,opus",
+   "video/webm;codecs=vp8,opus",
+   "video/webm"
+  ].find(t=>MediaRecorder.isTypeSupported(t));
+
+  if(!mime)throw new Error("Video recording format not supported by this browser.");
+
+  const recorder=new MediaRecorder(stream,{mimeType:mime});
+  const chunks=[];
+  recorder.ondataavailable=e=>{
+   if(e.data.size)chunks.push(e.data);
+  };
+
+  const finished=new Promise((resolve,reject)=>{
+   recorder.onstop=resolve;
+   recorder.onerror=()=>reject(new Error("Recording error"));
+  });
+
+  recorder.start(1000);
+  status.textContent="Rendering video... Please keep this page open.";
+
+  if(audioURL){
+   audioElement.currentTime=0;
+   await audioElement.play();
+  }
+
+  const totalDuration=audioURL
+   ? audioElement.duration
+   : images.length*Number($("seconds").value);
+
+  if(!Number.isFinite(totalDuration)||totalDuration<=0)
+   throw new Error("Invalid audio duration.");
+
+  const start=performance.now();
+  let frame=0;
+  const frameMs=1000/fps;
+
+  while((performance.now()-start)/1000<totalDuration){
+   const elapsed=(performance.now()-start)/1000;
+   let index;
+
+   if(audioURL){
+    index=Math.min(images.length-1,
+     Math.floor(elapsed/totalDuration*images.length));
+   }else{
+    index=Math.min(images.length-1,
+     Math.floor(elapsed/Number($("seconds").value)));
+   }
+
+   const next=images[index];
+   const transition=$("transition").value;
+   const localTime=audioURL
+    ? (elapsed/totalDuration*images.length)%1
+    : (elapsed/Number($("seconds").value))%1;
+
+   if(transition==="fade"&&localTime<0.5){
+    const alpha=Math.min(1,localTime*2);
+    drawImage(ctx,next,alpha);
+   }else{
+    drawImage(ctx,next,1);
+   }
+
+   $("progress").value=10+90*(elapsed/totalDuration);
+   status.textContent=
+    "Rendering: "+Math.round(elapsed)+" / "+
+    Math.round(totalDuration)+" seconds";
+
+   await wait(frameMs);
+   frame++;
+  }
+
+  if(audioURL)audioElement.pause();
+  recorder.stop();
+  await finished;
+
+  const blob=new Blob(chunks,{type:mime});
+  const url=URL.createObjectURL(blob);
+  const link=$("download");
+  link.href=url;
+  link.style.display="block";
+  link.textContent="⬇ Download video ("+
+   (blob.size/1024/1024).toFixed(1)+" MB)";
+  $("progress").value=100;
+  status.textContent="Video rendering complete!";
+ }catch(error){
+  status.textContent="Error: "+error.message;
+ }finally{
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  if(audioContext)await audioContext.close();
+  button.disabled=false;
+ }
+};
+</script>
+</body>
+</html>
